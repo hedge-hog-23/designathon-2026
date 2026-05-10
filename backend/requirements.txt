@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+python-multipart
+pdfplumber
+python-docx
+spacy
+groq
+python-dotenv
+sqlalchemy
+psycopg2-binary
+bcrypt
+python-jose[cryptography]
+
+chromadb
+pypdf
+sentence-transformers
