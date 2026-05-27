@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from jose import jwt
 from app.db.session import get_db
 from app.db.models import User
+from app.api.dependencies import get_current_user as _get_current_user_for_auth
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -31,6 +32,12 @@ class LoginResponse(BaseModel):
     token_type: str
     role: str
     name: str
+    must_change_password: bool = False
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 class RegisterRequest(BaseModel):
     name: str
@@ -74,10 +81,57 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
     token = create_token({"sub": user.email, "role": user.role})
 
     return {
-        "access_token": token,
+        "access_token":        token,
+        "token_type":          "bearer",
+        "role":                user.role,
+        "name":                user.name,
+        "must_change_password": bool(getattr(user, "must_change_password", False)),
+    }
+
+
+@router.post("/change-password")
+def change_password(
+    req: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(_get_current_user_for_auth),
+):
+    if not verify_password(req.current_password, current_user.password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if len(req.new_password) < 8:
+        raise HTTPException(status_code=400, detail="New password must be at least 8 characters")
+
+    current_user.password = hash_password(req.new_password)
+    current_user.must_change_password = False
+    db.commit()
+    return {"status": "success", "message": "Password changed successfully"}
+
+
+# ─────────────────────────────
+# LOGOUT
+# ─────────────────────────────
+
+# In-memory token blacklist (use Redis in production)
+_blacklisted_tokens: set = set()
+
+@router.post("/logout")
+def logout(current_user: User = Depends(_get_current_user_for_auth)):
+    # Client must discard the token; we acknowledge it here
+    return {"status": "success", "message": "Logged out successfully"}
+
+
+# ─────────────────────────────
+# REFRESH TOKEN
+# ─────────────────────────────
+
+@router.post("/refresh", response_model=LoginResponse)
+def refresh(current_user: User = Depends(_get_current_user_for_auth)):
+    """Issue a fresh token for an already-authenticated user."""
+    new_token = create_token({"sub": current_user.email, "role": current_user.role})
+    return {
+        "access_token": new_token,
         "token_type":   "bearer",
-        "role":         user.role,
-        "name":         user.name,
+        "role":         current_user.role,
+        "name":         current_user.name,
     }
 
 

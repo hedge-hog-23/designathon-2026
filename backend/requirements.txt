@@ -1,5 +1,5 @@
 fastapi
-uvicorn
+uvicorn[standard]
 python-multipart
 pdfplumber
 python-docx
@@ -10,7 +10,7 @@ sqlalchemy
 psycopg2-binary
 bcrypt
 python-jose[cryptography]
-
 chromadb
 pypdf
 sentence-transformers
+reportlab
